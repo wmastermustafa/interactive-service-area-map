@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Service Area Map</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIINfQn1tv2DmiJawwELd0tn3w+dh2d9I2g="
+    crossorigin=""
+  />
+
+  <style>
+    :root {
+      --sam-text: #111111;
+      --sam-muted: #666666;
+      --sam-border: #e4e4e4;
+      --sam-surface: #ffffff;
+      --sam-soft: #f4f4f4;
+      --sam-marker-pending: #9b9b9b;
+    }
+
+    #service-area-map {
+      width: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--sam-text);
+    }
+
+    #service-area-map * {
+      box-sizing: border-box;
+    }
+
+    #service-area-map .sam-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    #service-area-map .sam-tab {
+      border: 1px solid #d8d8d8;
+      background: var(--sam-surface);
+      color: var(--sam-text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    #service-area-map .sam-tab:hover,
+    #service-area-map .sam-tab.is-active {
+      background: var(--sam-text);
+      color: #ffffff;
+      border-color: var(--sam-text);
+    }
+
+    #service-area-map .sam-layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 36%) 1fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    #service-area-map .sam-panel {
+      border: 1px solid var(--sam-border);
+      border-radius: 16px;
+      padding: 18px;
+      background: var(--sam-surface);
+      min-height: 520px;
+    }
+
+    #service-area-map .sam-area-title {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.25;
+    }
+
+    #service-area-map .sam-area-description {
+      margin: 0 0 14px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--sam-muted);
+    }
+
+    #service-area-map .sam-area-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    #service-area-map .sam-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      background: var(--sam-soft);
+      color: #333333;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+    }
+
+    #service-area-map .sam-search {
+      width: 100%;
+      border: 1px solid #dddddd;
+      border-radius: 12px;
+      padding: 11px 13px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    #service-area-map .sam-search:focus {
+      border-color: var(--sam-text);
+    }
+
+    #service-area-map .sam-location-list {
+      max-height: 310px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    #service-area-map .sam-location-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 4px;
+      border-bottom: 1px solid #eeeeee;
+      cursor: pointer;
+    }
+
+    #service-area-map .sam-location-item:hover {
+      background: #fafafa;
+    }
+
+    #service-area-map .sam-location-name {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    #service-area-map .sam-location-state {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 400;
+      color: #777777;
+    }
+
+    #service-area-map .sam-location-link {
+      white-space: nowrap;
+      text-decoration: none;
+      background: var(--sam-text);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: opacity 0.2s ease;
+    }
+
+    #service-area-map .sam-location-link:hover {
+      opacity: 0.85;
+      color: #ffffff;
+    }
+
+    #service-area-map .sam-coming-soon {
+      white-space: nowrap;
+      background: #f0f0f0;
+      color: #777777;
+      border-radius: 999px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    #service-area-map .sam-map-card {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--sam-border);
+      min-height: 520px;
+    }
+
+    #serviceAreaMapCanvas {
+      width: 100%;
+      height: 520px;
+    }
+
+    #service-area-map .sam-marker {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 9px rgba(0, 0, 0, 0.3);
+    }
+
+    #service-area-map .sam-marker-active {
+      background: var(--sam-text);
+    }
+
+    #service-area-map .sam-marker-pending {
+      background: var(--sam-marker-pending);
+    }
+
+    #service-area-map .sam-popup {
+      min-width: 180px;
+    }
+
+    #service-area-map .sam-popup-title {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    #service-area-map .sam-popup-region {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--sam-muted);
+    }
+
+    #service-area-map .sam-popup-btn {
+      display: inline-block;
+      text-decoration: none;
+      background: var(--sam-text);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    #service-area-map .sam-popup-pending {
+      display: inline-block;
+      background: #f0f0f0;
+      color: var(--sam-muted);
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    #service-area-map .sam-empty {
+      padding: 14px 0;
+      color: #777777;
+      font-size: 14px;
+    }
+
+    @media (max-width: 900px) {
+      #service-area-map .sam-layout {
+        grid-template-columns: 1fr;
+      }
+
+      #service-area-map .sam-panel,
+      #service-area-map .sam-map-card {
+        min-height: auto;
+      }
+
+      #serviceAreaMapCanvas {
+        height: 420px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      #service-area-map .sam-tab {
+        width: 100%;
+        text-align: center;
+      }
+
+      #service-area-map .sam-location-item {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      #service-area-map .sam-location-link,
+      #service-area-map .sam-coming-soon {
+        display: inline-flex;
+      }
+
+      #serviceAreaMapCanvas {
+        height: 360px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="service-area-map" aria-label="Interactive service area map">
+    <div class="sam-tabs" id="serviceAreaTabs" role="tablist" aria-label="Service regions"></div>
+
+    <div class="sam-layout">
+      <section class="sam-panel" aria-label="Service area details">
+        <h1 class="sam-area-title" id="serviceAreaTitle"></h1>
+        <p class="sam-area-description" id="serviceAreaDescription"></p>
+
+        <div class="sam-area-meta" aria-label="Service area summary">
+          <span class="sam-meta-pill" id="serviceAreaTotalCount"></span>
+          <span class="sam-meta-pill" id="serviceAreaReadyCount"></span>
+        </div>
+
+        <input
+          type="search"
+          class="sam-search"
+          id="serviceAreaSearchInput"
+          placeholder="Search service area..."
+          aria-label="Search service areas"
+        />
+
+        <div class="sam-location-list" id="serviceAreaLocationList"></div>
+      </section>
+
+      <section class="sam-map-card" aria-label="Map">
+        <div id="serviceAreaMapCanvas"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const root = document.getElementById("service-area-map");
+
+      if (!root || typeof window.L === "undefined") return;
+      if (root.dataset.initialized === "true") return;
+
+      root.dataset.initialized = "true";
+
+      const STATUS = {
+        ACTIVE: "active",
+        PENDING: "pending"
+      };
+
+      // Replace this sample data with your own public, non-confidential data before publishing.
+      const serviceAreas = [
+        {
+          id: "northeast-region",
+          title: "Northeast Region",
+          shortTitle: "Northeast",
+          description:
+            "A sample regional coverage group for demonstrating a searchable, interactive service area map.",
+          locations: [
+            {
+              name: "Demo Location 1, NJ",
+              lat: 40.8259,
+              lng: -74.209,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-1"
+            },
+            {
+              name: "Demo Location 2, NJ",
+              lat: 40.3573,
+              lng: -74.6672,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-2"
+            },
+            {
+              name: "Demo Location 3, NY",
+              lat: 40.7128,
+              lng: -74.006,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-3"
+            },
+            {
+              name: "Demo Location 4, NY",
+              lat: 40.6782,
+              lng: -73.9442,
+              status: STATUS.PENDING,
+              url: null
+            }
+          ]
+        },
+        {
+          id: "south-region",
+          title: "South Region",
+          shortTitle: "South",
+          description:
+            "A second sample coverage group showing how active and upcoming locations can be displayed together.",
+          locations: [
+            {
+              name: "Demo Location 5, TX",
+              lat: 32.7767,
+              lng: -96.797,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-5"
+            },
+            {
+              name: "Demo Location 6, TX",
+              lat: 33.0198,
+              lng: -96.6989,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-6"
+            },
+            {
+              name: "Demo Location 7, TX",
+              lat: 32.7555,
+              lng: -97.3308,
+              status: STATUS.PENDING,
+              url: null
+            },
+            {
+              name: "Demo Location 8, GA",
+              lat: 33.749,
+              lng: -84.388,
+              status: STATUS.ACTIVE,
+              url: "#demo-location-8"
+            }
+          ]
+        }
+      ];
+
+      const elements = {
+        tabsContainer: document.getElementById("serviceAreaTabs"),
+        areaTitle: document.getElementById("serviceAreaTitle"),
+        areaDescription: document.getElementById("serviceAreaDescription"),
+        totalCount: document.getElementById("serviceAreaTotalCount"),
+        readyCount: document.getElementById("serviceAreaReadyCount"),
+        searchInput: document.getElementById("serviceAreaSearchInput"),
+        locationList: document.getElementById("serviceAreaLocationList")
+      };
+
+      let activeAreaId = serviceAreas[0].id;
+      let currentSearch = "";
+
+      const map = window.L.map("serviceAreaMapCanvas", {
+        scrollWheelZoom: false
+      }).setView([39.5, -91], 4);
+
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors"
+      }).addTo(map);
+
+      const markerLayer = window.L.layerGroup().addTo(map);
+
+      const activeIcon = window.L.divIcon({
+        className: "",
+        html: '<div class="sam-marker sam-marker-active"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        popupAnchor: [0, -10]
+      });
+
+      const pendingIcon = window.L.divIcon({
+        className: "",
+        html: '<div class="sam-marker sam-marker-pending"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        popupAnchor: [0, -10]
+      });
+
+      function getActiveArea() {
+        return serviceAreas.find((area) => area.id === activeAreaId) || serviceAreas[0];
+      }
+
+      function splitLocationName(name) {
+        const parts = String(name).split(",");
+
+        return {
+          city: parts[0] ? parts[0].trim() : String(name),
+          state: parts[1] ? parts[1].trim() : ""
+        };
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      function isActiveLocation(location) {
+        return location.status === STATUS.ACTIVE && Boolean(location.url);
+      }
+
+      function getFilteredLocations(area) {
+        const query = currentSearch.trim().toLowerCase();
+
+        if (!query) return area.locations;
+
+        return area.locations.filter((location) =>
+          location.name.toLowerCase().includes(query)
+        );
+      }
+
+      function buildPopup(area, location) {
+        const safeName = escapeHtml(location.name);
+        const safeRegion = escapeHtml(area.shortTitle);
+        const action = isActiveLocation(location)
+          ? `<a class="sam-popup-btn" href="${escapeHtml(location.url)}">View Page</a>`
+          : '<span class="sam-popup-pending">Coming Soon</span>';
+
+        return `
+          <div class="sam-popup">
+            <p class="sam-popup-title">${safeName}</p>
+            <p class="sam-popup-region">${safeRegion}</p>
+            ${action}
+          </div>
+        `;
+      }
+
+      function renderTabs() {
+        elements.tabsContainer.innerHTML = "";
+
+        serviceAreas.forEach((area) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "sam-tab" + (area.id === activeAreaId ? " is-active" : "");
+          button.textContent = area.shortTitle;
+          button.setAttribute("role", "tab");
+          button.setAttribute("aria-selected", String(area.id === activeAreaId));
+          button.setAttribute("aria-pressed", String(area.id === activeAreaId));
+
+          button.addEventListener("click", function () {
+            activeAreaId = area.id;
+            currentSearch = "";
+            elements.searchInput.value = "";
+            render();
+          });
+
+          elements.tabsContainer.appendChild(button);
+        });
+      }
+
+      function renderAreaInfo(area) {
+        const readyCount = area.locations.filter(isActiveLocation).length;
+
+        elements.areaTitle.textContent = area.title;
+        elements.areaDescription.textContent = area.description;
+        elements.totalCount.textContent = `${area.locations.length} locations`;
+        elements.readyCount.textContent = `${readyCount} pages ready`;
+      }
+
+      function renderLocationList(area, locations) {
+        elements.locationList.innerHTML = "";
+
+        if (!locations.length) {
+          elements.locationList.innerHTML = '<div class="sam-empty">No service area found.</div>';
+          return;
+        }
+
+        locations.forEach((location) => {
+          const nameParts = splitLocationName(location.name);
+          const item = document.createElement("div");
+          const textWrap = document.createElement("div");
+          const name = document.createElement("span");
+          const state = document.createElement("span");
+          let action;
+
+          item.className = "sam-location-item " + (isActiveLocation(location) ? "is-active" : "is-pending");
+          item.setAttribute("role", "button");
+          item.setAttribute("tabindex", "0");
+
+          name.className = "sam-location-name";
+          name.textContent = nameParts.city;
+
+          state.className = "sam-location-state";
+          state.textContent = nameParts.state;
+
+          textWrap.appendChild(name);
+          textWrap.appendChild(state);
+
+          if (isActiveLocation(location)) {
+            action = document.createElement("a");
+            action.className = "sam-location-link";
+            action.href = location.url;
+            action.textContent = "View Page";
+            action.addEventListener("click", function (event) {
+              event.stopPropagation();
+            });
+          } else {
+            action = document.createElement("span");
+            action.className = "sam-coming-soon";
+            action.textContent = "Coming Soon";
+          }
+
+          item.appendChild(textWrap);
+          item.appendChild(action);
+
+          item.addEventListener("click", function () {
+            focusLocation(area, location);
+          });
+
+          item.addEventListener("keydown", function (event) {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              focusLocation(area, location);
+            }
+          });
+
+          elements.locationList.appendChild(item);
+        });
+      }
+
+      function renderMarkers(area, locations) {
+        markerLayer.clearLayers();
+
+        locations.forEach((location) => {
+          const marker = window.L.marker([location.lat, location.lng], {
+            icon: isActiveLocation(location) ? activeIcon : pendingIcon
+          });
+
+          marker.bindPopup(buildPopup(area, location));
+          marker.addTo(markerLayer);
+        });
+      }
+
+      function fitMapToLocations(locations) {
+        if (!locations.length) return;
+
+        if (locations.length === 1) {
+          map.setView([locations[0].lat, locations[0].lng], 11, {
+            animate: true
+          });
+          return;
+        }
+
+        const bounds = window.L.latLngBounds(
+          locations.map((location) => [location.lat, location.lng])
+        );
+
+        map.fitBounds(bounds, {
+          padding: [45, 45],
+          maxZoom: 10
+        });
+      }
+
+      function focusLocation(area, location) {
+        map.setView([location.lat, location.lng], 12, {
+          animate: true
+        });
+
+        markerLayer.eachLayer(function (marker) {
+          const markerLatLng = marker.getLatLng();
+
+          if (
+            Math.abs(markerLatLng.lat - location.lat) < 0.0001 &&
+            Math.abs(markerLatLng.lng - location.lng) < 0.0001
+          ) {
+            marker.openPopup();
+          }
+        });
+      }
+
+      function render() {
+        const area = getActiveArea();
+        const filteredLocations = getFilteredLocations(area);
+        const mapLocations = filteredLocations.length ? filteredLocations : area.locations;
+
+        renderTabs();
+        renderAreaInfo(area);
+        renderLocationList(area, filteredLocations);
+        renderMarkers(area, filteredLocations);
+
+        window.setTimeout(function () {
+          map.invalidateSize();
+          fitMapToLocations(mapLocations);
+        }, 100);
+      }
+
+      elements.searchInput.addEventListener("input", function () {
+        currentSearch = elements.searchInput.value;
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
